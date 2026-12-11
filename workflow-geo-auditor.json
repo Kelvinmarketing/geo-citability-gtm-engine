@@ -1,0 +1,490 @@
+{
+  "name": "GEO Citability & AI Search Readiness Engine (Production - Sequential)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. ENTRÉE & NORMALISATION\n- **Webhook Live API** (`POST /webhook/geo-audit-v1`) : reçoit `{ \"domain\": \"exemple.fr\" }` depuis l'interface web.\n- **Test Manuel** : permet de tester un domaine en 1 clic (supprimer temporairement le Webhook lors des tests manuels dans l'éditeur).",
+        "height": 220,
+        "width": 380,
+        "color": 4
+      },
+      "id": "note-seq-01",
+      "name": "Sticky Note - Input",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. COLLECTE SÉQUENTIELLE & AUDIT DÉTERMINISTE (0 TOKEN)\nExécution en ligne droite sans nœud Merge (zéro blocage d'état) :\n1. `robots.txt` (accès crawlers IA : `GPTBot`, `OAI-SearchBot`, `PerplexityBot`, `ClaudeBot`)\n2. `/llms.txt` (conformité Markdown `llmstxt.org`)\n3. Page d'accueil HTML (extraction `JSON-LD`, liens internes vérifiés, ratio texte/JS)",
+        "height": 220,
+        "width": 680,
+        "color": 5
+      },
+      "id": "note-seq-02",
+      "name": "Sticky Note - Audit",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. GARDE-FOU ÉCONOMIQUE & GÉNÉRATION FACT-LOCKED\n- **Score >= 80** : Bypass du LLM (`0,000 $` dépensé).\n- **Score < 80** : Appel OpenRouter (`openai/gpt-4o`) contraint aux seuls faits et liens internes extraits.\n- **Livrables** : Patch `JSON-LD`, `/llms.txt` Markdown et accroche outbound.",
+        "height": 220,
+        "width": 620,
+        "color": 6
+      },
+      "id": "note-seq-03",
+      "name": "Sticky Note - Output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        20
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "seq-01",
+      "name": "00 - Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "geo-audit-v1",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "seq-02",
+      "name": "00 - Webhook Live API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        180,
+        480
+      ],
+      "webhookId": "geo-audit-v1-sequential"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-dom-seq",
+              "name": "domain",
+              "value": "payfit.com",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "seq-03",
+      "name": "01 - Sample Domain",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        380,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawInput = $input.first().json;\nconst body = rawInput.body ? rawInput.body : rawInput;\n\nlet domain = (body.domain || body.url || '').trim().toLowerCase();\ndomain = domain.replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split('/')[0].split('?')[0];\n\nif (!domain || !domain.includes('.')) {\n  throw new Error('Domaine invalide ou manquant.');\n}\n\nconst companyName = body.company_name || domain.split('.')[0].charAt(0).toUpperCase() + domain.split('.')[0].slice(1);\n\nreturn [{\n  json: {\n    domain,\n    company_name: companyName,\n    base_url: `https://${domain}`\n  }\n}];"
+      },
+      "id": "seq-04",
+      "name": "02 - Normalize Domain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('02 - Normalize Domain').first().json.base_url }}/robots.txt",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 3
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "seq-05",
+      "name": "03 - Fetch robots.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        360
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('02 - Normalize Domain').first().json.base_url }}/llms.txt",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 3
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "seq-06",
+      "name": "04 - Fetch llms.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        360
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('02 - Normalize Domain').first().json.base_url }}/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 3
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "seq-07",
+      "name": "05 - Fetch Homepage HTML",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        360
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('02 - Normalize Domain').first().json;\nconst robotsRes = $('03 - Fetch robots.txt').first().json;\nconst llmsRes = $('04 - Fetch llms.txt').first().json;\nconst htmlRes = $('05 - Fetch Homepage HTML').first().json;\n\nconst getBody = (res) => {\n  if (!res) return '';\n  if (typeof res.body === 'string') return res.body;\n  if (typeof res.data === 'string') return res.data;\n  return '';\n};\n\n// 1. robots.txt (25 pts)\nconst aiBots = ['GPTBot', 'OAI-SearchBot', 'PerplexityBot', 'ClaudeBot', 'Google-Extended'];\nlet blockedBots = [];\nconst robotsStatus = robotsRes.statusCode || 0;\nconst robotsBody = getBody(robotsRes);\n\nif (robotsStatus === 200 && robotsBody) {\n  const lines = robotsBody.split(/\\r?\\n/).map(l => l.trim());\n  let activeAgents = [];\n  let lastWasAgent = false;\n\n  for (const line of lines) {\n    if (!line || line.startsWith('#')) continue;\n    const [rawKey, ...rest] = line.split(':');\n    if (!rest.length) continue;\n    const key = rawKey.trim().toLowerCase();\n    const val = rest.join(':').split('#')[0].trim();\n\n    if (key === 'user-agent') {\n      if (!lastWasAgent) activeAgents = [];\n      activeAgents.push(val);\n      lastWasAgent = true;\n    } else {\n      lastWasAgent = false;\n      if (key === 'disallow' && val === '/') {\n        for (const bot of aiBots) {\n          if (activeAgents.some(a => a === '*' || a.toLowerCase() === bot.toLowerCase())) {\n            if (!blockedBots.includes(bot)) blockedBots.push(bot);\n          }\n        }\n      }\n    }\n  }\n}\nconst robotsScore = robotsStatus === 200 ? Math.max(0, 25 - (blockedBots.length * 5)) : 15;\n\n// 2. /llms.txt (25 pts)\nconst llmsStatus = llmsRes.statusCode || 0;\nconst llmsBody = getBody(llmsRes).trim();\nconst isHtmlFallback = llmsBody.toLowerCase().startsWith('<!doctype') || llmsBody.toLowerCase().startsWith('<html');\nconst hasLlmsTxt = llmsStatus === 200 && !isHtmlFallback && llmsBody.length > 40 && llmsBody.includes('#');\nconst llmsScore = hasLlmsTxt ? 25 : 0;\n\n// 3. HTML, JSON-LD & Ratio Texte (50 pts)\nconst htmlStatus = htmlRes.statusCode || 0;\nconst htmlBody = getBody(htmlRes);\nconst isBlockedByWaf = htmlStatus === 403 || htmlStatus === 429 || htmlBody.includes('cf-browser-verification') || htmlBody.length === 0;\n\nconst titleMatch = htmlBody.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i);\nconst pageTitle = titleMatch ? titleMatch[1].replace(/\\s+/g, ' ').trim() : '';\n\nconst descMatch = htmlBody.match(/<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']+)[\"']/i) ||\n                  htmlBody.match(/<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+name=[\"']description[\"']/i);\nconst metaDescription = descMatch ? descMatch[1].trim() : '';\n\nconst h1Match = htmlBody.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i);\nconst h1Text = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim() : '';\n\nconst linkRegex = /<a[^>]+href=[\"'](https?:\\/\\/[^\"'#]+|\\/[^\"'#]*)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi;\nconst verifiedLinks = [];\nlet lMatch;\nwhile ((lMatch = linkRegex.exec(htmlBody)) !== null && verifiedLinks.length < 12) {\n  const href = lMatch[1].startsWith('/') ? `${meta.base_url}${lMatch[1]}` : lMatch[1];\n  const anchor = lMatch[2].replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim();\n  if (href.includes(meta.domain) && anchor.length > 2 && anchor.length < 60 && !verifiedLinks.some(l => l.url === href)) {\n    verifiedLinks.push({ anchor, url: href });\n  }\n}\n\nconst jsonLdRegex = /<script[^>]+type=[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi;\nlet schemaTypes = [];\nlet match;\nwhile ((match = jsonLdRegex.exec(htmlBody)) !== null) {\n  try {\n    const parsed = JSON.parse(match[1].trim());\n    const items = Array.isArray(parsed) ? parsed : (parsed['@graph'] ? parsed['@graph'] : [parsed]);\n    for (const item of items) {\n      if (item && item['@type']) {\n        const types = Array.isArray(item['@type']) ? item['@type'] : [item['@type']];\n        schemaTypes.push(...types);\n      }\n    }\n  } catch (e) {}\n}\nschemaTypes = [...new Set(schemaTypes)];\nconst jsonLdScore = schemaTypes.length >= 2 ? 25 : (schemaTypes.length === 1 ? 15 : 0);\n\nconst cleanText = htmlBody\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nconst textToHtmlRatio = htmlBody.length > 0 ? Number(((cleanText.length / htmlBody.length) * 100).toFixed(2)) : 0;\nconst renderScore = isBlockedByWaf ? 0 : ((cleanText.length > 800 && textToHtmlRatio >= 5) ? 25 : (cleanText.length > 300 ? 15 : 5));\n\nconst totalScore = robotsScore + llmsScore + jsonLdScore + renderScore;\nconst issues = [];\n\nif (isBlockedByWaf) {\n  issues.push(`Blocage WAF/HTTP (${htmlStatus || 'Timeout'}) empêchant les crawlers simples d'accéder au HTML statique`);\n} else {\n  if (schemaTypes.length === 0) issues.push('Aucune donnée structurée JSON-LD (Schema.org) détectée sur la page d\\'accueil');\n  if (cleanText.length <= 800 || textToHtmlRatio < 5) issues.push(`Faible densité de texte statique (${cleanText.length} caractères, ratio ${textToHtmlRatio}%)`);\n}\nif (blockedBots.length > 0) issues.push(`robots.txt bloque explicitement les crawlers IA : ${blockedBots.join(', ')}`);\nif (!hasLlmsTxt) issues.push('Aucun fichier /llms.txt valide détecté à la racine du domaine');\n\nreturn [{\n  json: {\n    domain: meta.domain,\n    company_name: meta.company_name,\n    base_url: meta.base_url,\n    geo_score: totalScore,\n    waf_blocked: isBlockedByWaf,\n    breakdown: {\n      robots_score: robotsScore,\n      llms_txt_score: llmsScore,\n      json_ld_score: jsonLdScore,\n      render_score: renderScore\n    },\n    findings: {\n      blocked_ai_bots: blockedBots,\n      has_llms_txt: hasLlmsTxt,\n      detected_schemas: schemaTypes,\n      text_length: cleanText.length,\n      text_to_html_ratio_pct: textToHtmlRatio,\n      issues\n    },\n    extracted_context: {\n      title: pageTitle,\n      meta_description: metaDescription,\n      h1: h1Text,\n      verified_internal_links: verifiedLinks,\n      text_snippet: cleanText.slice(0, 1800)\n    }\n  }\n}];"
+      },
+      "id": "seq-08",
+      "name": "06 - GEO Deterministic Audit (JS)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-score-seq",
+              "leftValue": "={{ $json.geo_score }}",
+              "rightValue": 80,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "seq-09",
+      "name": "07 - Cost Guardrail (Score < 80)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "https://kihai.fr"
+            },
+            {
+              "name": "X-Title",
+              "value": "GEO Citability Auditor"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: \"openai/gpt-4o\",\n  temperature: 0.2,\n  response_format: { type: \"json_object\" },\n  messages: [\n    {\n      role: \"system\",\n      content: \"Tu es un GTM Engineer Senior spécialisé en AI Search (GEO). RÈGLES STRICTES : 1. FACT-LOCK ABSOLU : N'invente JAMAIS d'email, d'URL absente de verified_internal_links ou de chiffre absent du JSON d'audit. 2. FORMAT /llms.txt (llmstxt.org) : Rédige en Markdown pur (# Nom, > Résumé factuel, ## Pages principales avec uniquement les liens vérifiés fournis). Interdiction d'utiliser User-agent ou Disallow. 3. OUTREACH HOOK : 3 phrases directes, ton peer-to-peer sans formule générique, citant la faille technique exacte observée. Réponds uniquement en JSON valide avec les clés : \\\"json_ld_patch\\\", \\\"llms_txt_draft\\\", \\\"outreach_hook\\\".\"\n    },\n    {\n      role: \"user\",\n      content: \"Résultats de l'audit technique : \" + JSON.stringify($json)\n    }\n  ]\n}) }}",
+        "options": {}
+      },
+      "id": "seq-10",
+      "name": "08A - OpenRouter Fact-Locked Patch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const audit = $('06 - GEO Deterministic Audit (JS)').first().json;\nconst llmRaw = $input.first().json;\n\nlet generated = {};\ntry {\n  generated = JSON.parse(llmRaw.choices[0].message.content);\n} catch (e) {\n  generated = { error: 'Parsing LLM échoué' };\n}\n\nreturn [{\n  json: {\n    status: 'ACTIONABLE_ISSUES_FOUND',\n    company_name: audit.company_name,\n    domain: audit.domain,\n    geo_score: audit.geo_score,\n    breakdown: audit.breakdown,\n    issues: audit.findings.issues,\n    blocked_ai_bots: audit.findings.blocked_ai_bots,\n    detected_schemas: audit.findings.detected_schemas,\n    deliverables: {\n      json_ld_patch: generated.json_ld_patch || null,\n      llms_txt_draft: generated.llms_txt_draft || null,\n      outreach_hook: generated.outreach_hook || null\n    }\n  }\n}];"
+      },
+      "id": "seq-11",
+      "name": "09A - Format Patch Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const audit = $input.first().json;\nreturn [{\n  json: {\n    status: 'OPTIMAL_NO_PATCH_NEEDED',\n    company_name: audit.company_name,\n    domain: audit.domain,\n    geo_score: audit.geo_score,\n    breakdown: audit.breakdown,\n    issues: audit.findings.issues,\n    blocked_ai_bots: audit.findings.blocked_ai_bots,\n    detected_schemas: audit.findings.detected_schemas,\n    deliverables: null\n  }\n}];"
+      },
+      "id": "seq-12",
+      "name": "08B - Bypass LLM (Score >= 80)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "seq-13",
+      "name": "10 - Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "00 - Manual Test Trigger": {
+      "main": [
+        [
+          {
+            "node": "01 - Sample Domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "00 - Webhook Live API": {
+      "main": [
+        [
+          {
+            "node": "02 - Normalize Domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "01 - Sample Domain": {
+      "main": [
+        [
+          {
+            "node": "02 - Normalize Domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 - Normalize Domain": {
+      "main": [
+        [
+          {
+            "node": "03 - Fetch robots.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 - Fetch robots.txt": {
+      "main": [
+        [
+          {
+            "node": "04 - Fetch llms.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 - Fetch llms.txt": {
+      "main": [
+        [
+          {
+            "node": "05 - Fetch Homepage HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 - Fetch Homepage HTML": {
+      "main": [
+        [
+          {
+            "node": "06 - GEO Deterministic Audit (JS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 - GEO Deterministic Audit (JS)": {
+      "main": [
+        [
+          {
+            "node": "07 - Cost Guardrail (Score < 80)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07 - Cost Guardrail (Score < 80)": {
+      "main": [
+        [
+          {
+            "node": "08A - OpenRouter Fact-Locked Patch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "08B - Bypass LLM (Score >= 80)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08A - OpenRouter Fact-Locked Patch": {
+      "main": [
+        [
+          {
+            "node": "09A - Format Patch Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09A - Format Patch Response": {
+      "main": [
+        [
+          {
+            "node": "10 - Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08B - Bypass LLM (Score >= 80)": {
+      "main": [
+        [
+          {
+            "node": "10 - Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
