@@ -350,6 +350,19 @@
       transition: width 0.4s ease;
     }
 
+    /* Optimal Notice Banner */
+    .optimal-notice {
+      display: none;
+      background: var(--green-bg);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--green);
+      padding: 16px 20px;
+      border-radius: 12px;
+      font-size: 14px;
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+
     /* Panels */
     .panel {
       background: var(--bg-surface);
@@ -575,7 +588,11 @@
         <ul id="resIssues" class="issues-list"></ul>
       </div>
 
-      <div class="panel">
+      <div id="optimalNotice" class="optimal-notice">
+        <strong>✓ Domaine déjà optimisé pour l'AI Search (score ≥ 80/100)</strong> — Aucun correctif technique nécessaire. L'appel LLM a été automatiquement court-circuité pour économiser les tokens.
+      </div>
+
+      <div class="panel deliverable-panel">
         <div class="panel-header">
           <span class="panel-title">Accroche Outbound Fact-Locked</span>
           <div class="copy-actions">
@@ -585,7 +602,7 @@
         <div id="resHook" class="hook-box"></div>
       </div>
 
-      <div class="panel">
+      <div class="panel deliverable-panel">
         <div class="panel-header">
           <span class="panel-title">Patch JSON-LD (Schema.org) prêt à intégrer</span>
           <div class="copy-actions">
@@ -596,7 +613,7 @@
         <pre id="resJsonLd" class="code-block"></pre>
       </div>
 
-      <div class="panel">
+      <div class="panel deliverable-panel">
         <div class="panel-header">
           <span class="panel-title">Brouillon /llms.txt (Norme llmstxt.org)</span>
           <div class="copy-actions">
@@ -727,6 +744,13 @@
         }
 
         const deliverables = data.deliverables || data;
+        const hasDeliverables = Boolean(deliverables.outreach_hook || deliverables.llms_txt_draft);
+
+        document.getElementById('optimalNotice').style.display = hasDeliverables ? 'none' : 'block';
+        document.querySelectorAll('.deliverable-panel').forEach(panel => {
+          panel.style.display = hasDeliverables ? 'block' : 'none';
+        });
+
         document.getElementById('resHook').textContent = deliverables.outreach_hook || '—';
 
         let prettyJsonLd = deliverables.json_ld_patch || '{}';
